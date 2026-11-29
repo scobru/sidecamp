@@ -26,10 +26,13 @@ import {
 	User,
 	Check,
 	RefreshCw,
+	Disc3,
 } from "lucide-react";
 import { Button } from "./components/Button";
 import { ProgressBar } from "./components/ProgressBar";
 import { UnifiedLogsViewer, type LogCategory } from "./components/UnifiedLogsViewer";
+import { AudioRecorderPanel } from "./components/AudioRecorderPanel";
+import { useAudioRecorder, type RecordedTrack } from "./hooks/useAudioRecorder";
 import {
 	downloadBadgeLabel,
 	downloadRefusalHint,
@@ -107,6 +110,7 @@ function App() {
 	const [uploadQueue, setUploadQueue] = useState<UploadItem[]>([]);
 	const [uploadBusy, setUploadBusy] = useState(false);
 	const uploadInputRef = useRef<HTMLInputElement>(null);
+	const recorder = useAudioRecorder();
 	const patchUpload = (id: string, patch: Partial<UploadItem>) =>
 		setUploadQueue((q) => q.map((u) => (u.id === id ? { ...u, ...patch } : u)));
 	const checkUploadQueueDuplicates = async (items: UploadItem[], refresh = false) => {
@@ -180,6 +184,33 @@ function App() {
 		if (server && token) {
 			void checkUploadQueueDuplicates(items, false);
 		}
+	};
+	const queueLocalTracksForUpload = (tracks: RecordedTrack[]) => {
+		const seen = new Set(uploadQueue.map((x) => x.path));
+		const items: UploadItem[] = [];
+		for (const t of tracks) {
+			if (!t.filePath || seen.has(t.filePath)) continue;
+			seen.add(t.filePath);
+			items.push({
+				id: crypto.randomUUID(),
+				name: t.fileName,
+				path: t.filePath,
+				title: t.title,
+				artist: t.artist,
+				album: t.album,
+				status: server && token ? "checking" : "ready",
+			});
+		}
+		if (items.length > 0) {
+			setUploadQueue((q) => [
+				...q,
+				...items.filter((i) => !q.some((x) => x.path === i.path)),
+			]);
+			if (server && token) {
+				void checkUploadQueueDuplicates(items, false);
+			}
+		}
+		setActiveTab("upload");
 	};
 	const runUpload = async (u: UploadItem) => {
 		if (!server || !token) {
@@ -856,11 +887,11 @@ function App() {
 	};
 
 	// Only exempt the renderer from Chromium's background throttling while a track
-	// is actually playing, so uninterrupted audio in the background doesn't leave
-	// the window pegged (and Windows flagging it "Not Responding") while idle.
+	// is playing or audio recording is active, so uninterrupted audio in the background
+	// doesn't leave the window pegged while idle.
 	useEffect(() => {
-		window.electronAPI?.setBackgroundThrottling?.(!isPlaying);
-	}, [isPlaying]);
+		window.electronAPI?.setBackgroundThrottling?.(!isPlaying && !recorder.isRecording);
+	}, [isPlaying, recorder.isRecording]);
 
 	const togglePlay = () => {
 		if (!audioRef.current) return;
@@ -1940,7 +1971,7 @@ function App() {
 		);
 	}
 
-	const isFixedWorkspace = ["download", "network", "peer", "upload"].includes(
+	const isFixedWorkspace = ["download", "network", "peer", "upload", "record"].includes(
 		activeTab,
 	);
 
@@ -2004,6 +2035,23 @@ function App() {
 							<Upload size={16} />
 						</span>
 						<span className="nav-label">Upload</span>
+					</button>
+					<button
+						type="button"
+						className={`nav-item ${activeTab === "record" ? "active" : ""}`}
+						onClick={() => setActiveTab("record")}
+						title="Record OS Audio / Vinyl"
+					>
+						<span className="icon">
+							<Disc3 size={16} />
+						</span>
+						<span className="nav-label">Record</span>
+						{recorder.isRecording && (
+							<span
+								className="rec-dot-pulse"
+								style={{ marginLeft: "auto", color: "#ff4d4f" }}
+							/>
+						)}
 					</button>
 					<button
 						type="button"
@@ -2071,6 +2119,12 @@ function App() {
 								<>
 									<Upload size={16} style={{ color: "var(--primary)" }} />
 									<span>Upload to TuneCamp</span>
+								</>
+							)}
+							{activeTab === "record" && (
+								<>
+									<Disc3 size={16} style={{ color: "var(--primary)" }} />
+									<span>Audio Recorder</span>
 								</>
 							)}
 							{activeTab === "settings" && (
@@ -3385,6 +3439,22 @@ function App() {
 								</div>
 							)}
 						</div>
+					)}
+
+					{activeTab === "record" && (
+						<AudioRecorderPanel
+							recorder={recorder}
+							onPlayTrack={(track) => {
+								const items = recorder.recordedTracks.map((t) =>
+									libraryQueueItem({ name: t.fileName, path: t.filePath }),
+								);
+								const idx = recorder.recordedTracks.findIndex(
+									(t) => t.id === track.id,
+								);
+								playAt(items, Math.max(0, idx));
+							}}
+							onQueueForUpload={queueLocalTracksForUpload}
+						/>
 					)}
 
 					{activeTab === "settings" && (

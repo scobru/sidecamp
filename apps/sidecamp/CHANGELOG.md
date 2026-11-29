@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.34.0] - 2026-11-29
+
+### Added
+
+- **Native OS Audio Recorder & Vinyl Mode (Record tab).** Capture native system audio loopback (WASAPI on Windows via Electron `setDisplayMediaRequestHandler`) or any Line-In / USB turntable / microphone input (with WebRTC voice DSP disabled), complete with a live dB VU meter and **Monitor Level** mode.
+- **Automatic Silence Track Splitting.** Configurable silence threshold (`-60` to `-15 dB`), silence gap (`0.5s` to `6.0s`), and minimum track length (`2s` to `30s`) with pre-roll buffering, click/pop attack-hold protection, trailing-silence trimming, and a manual **Split Track Now** control.
+- **WAV & MP3 Encoding + Upload Queue Integration.** Record directly to lossless **WAV** or **MP3** (`192`/`256`/`320 kbps` via bundled `ffmpeg`) with ID3v2 tags, rename tracks inline (updating both file and `node-id3` tags), preview them in the built-in player, and queue tracks straight into the **Upload** tab.
+
 ## [0.33.0] - 2026-11-22
 
 ### Added

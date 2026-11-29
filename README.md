@@ -30,6 +30,7 @@ TuneCamp's core server is a legitimate streaming platform. Features like Soulsee
 - 📁 **Peer File Sharing** — Share local music folders with any TuneCamp instance via a secure reverse WebSocket tunnel. Listeners can stream or download files relayed through the server.
 - 🔒 **Granular Permissions** — Allow or restrict downloads per-folder. Toggle permissions in real-time.
 - 📤 **Upload to TuneCamp** — Upload directly from the dedicated **Upload** tab, the **Shared Files** browser (single track or whole folder), or completed **Transfers**, with automatic server hash-matching to skip tracks already present on your TuneCamp instance.
+- 🎙️ **Native Audio Recorder (Vinyl Mode)** — Record native OS system audio loopback or Line-In / USB turntables directly to **MP3** or **WAV** with live VU metering and automatic silence-based track splitting.
 - 🖥️ **Desktop GUI** — A modern, responsive React-based interface running inside Electron, with 5 themes (dark/light/grey/nordic/nordic-dark) and a collapsible sidebar.
 
 ## Prerequisites

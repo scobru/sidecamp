@@ -58,6 +58,14 @@ vi.mock("electron", () => ({
 		encryptString: vi.fn(),
 		decryptString: vi.fn(),
 	},
+	session: {
+		defaultSession: {
+			setDisplayMediaRequestHandler: vi.fn(),
+		},
+	},
+	desktopCapturer: {
+		getSources: vi.fn().mockResolvedValue([]),
+	},
 }));
 
 vi.spyOn(fs.promises, "readdir").mockResolvedValue([] as any);
@@ -70,7 +78,7 @@ describe("Downloads IPC Handlers", () => {
 		await import("./main");
 
 		if (!listHandler) throw new Error("List Handler not registered");
-	});
+	}, 30000);
 
 	it("should allow listing files inside the download directory", async () => {
 		const safeRoot = path.join("/test/downloads/Sidecamp");

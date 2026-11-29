@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell, protocol, net, dialog, Menu, safeStorage } from 'electron'
+import { app, BrowserWindow, ipcMain, shell, protocol, net, dialog, Menu, safeStorage, session, desktopCapturer } from 'electron'
 import { join } from 'path'
 
 // Windows-only bug: Chromium's native window-occlusion tracking can leave a minimized
@@ -25,6 +25,7 @@ const NAV_SECTIONS: [string, string][] = [
   ['Network', 'network'],
   ['Sharing', 'peer'],
   ['Upload', 'upload'],
+  ['Record', 'record'],
   ['Settings', 'settings'],
 ];
 
@@ -100,6 +101,7 @@ import { SoulseekService } from './providers/soulseek';
 import { TorrentService } from './providers/torrent';
 import { YtdlpService } from './providers/ytdlp';
 import { NetworkService } from './providers/network';
+import { RecorderService } from './providers/recorder';
 import { TuneCampUploader } from './uploader';
 import { searchSoundCloud, searchBandcamp, searchTorrents, searchPeerNetwork, searchArchiveOrg } from './providers/search';
 import path from 'path';
@@ -155,6 +157,7 @@ const slsk = new SoulseekService(musicDir, downloadDir);
 const torrent = new TorrentService(downloadDir, config.torrentPort);
 const ytdlp = new YtdlpService(downloadDir, path.join(app.getPath('userData'), 'bin'));
 const network = new NetworkService(downloadDir);
+const recorder = new RecorderService(path.join(downloadDir, 'Recordings'), path.join(app.getPath('userData'), 'bin'));
 const uploader = new TuneCampUploader({ server: '', token: '' }); // Configured later via IPC
 
 // Forward torrent and ytdlp events to renderer
@@ -490,8 +493,77 @@ ipcMain.handle('network:federated-catalog-download', async (event, origin, track
   return await network.downloadFederatedCatalogTrack(origin, trackId, artist, title, downloadId);
 });
 
+// --- Native Audio Recorder IPC ---
+ipcMain.handle('recorder:default-dir', () => path.join(downloadDir, 'Recordings'));
+ipcMain.handle('recorder:platform', () => process.platform);
+
+ipcMain.handle('recorder:start-session', async (_event, opts) => {
+  const res = await recorder.startSession(opts);
+  // Whitelist custom/session output folder so media:// playback works immediately.
+  addSharedRoot(res.outputDir);
+  return res;
+});
+
+ipcMain.handle('recorder:begin-track', async (_event, sessionId: string, trackNumber: number) => {
+  return await recorder.beginTrack(sessionId, trackNumber);
+});
+
+ipcMain.on('recorder:chunk', (_event, trackToken: string, chunk: Uint8Array) => {
+  recorder.appendChunk(trackToken, chunk);
+});
+
+ipcMain.handle('recorder:finish-track', async (_event, sessionId: string, trackToken: string, opts) => {
+  return await recorder.finishTrack(sessionId, trackToken, opts);
+});
+
+ipcMain.handle('recorder:discard-track', async (_event, trackToken: string) => {
+  await recorder.discardTrack(trackToken);
+  return true;
+});
+
+ipcMain.handle('recorder:stop-session', async (_event, sessionId: string) => {
+  await recorder.stopSession(sessionId);
+  return true;
+});
+
+ipcMain.handle('recorder:rename-track', async (_event, filePath: string, newTitle: string, trackNumber: number, artist?: string, album?: string) => {
+  if (!filePath || !isUnderAllowedRoot(filePath)) {
+    throw new Error('Access denied: Path is outside allowed directories');
+  }
+  return await recorder.renameTrack(filePath, newTitle, trackNumber, artist, album);
+});
+
+ipcMain.handle('recorder:delete-track', async (_event, filePath: string) => {
+  if (!filePath || !isUnderAllowedRoot(filePath)) {
+    throw new Error('Access denied: Path is outside allowed directories');
+  }
+  await fs.promises.rm(path.resolve(filePath), { force: true });
+  return true;
+});
+
+ipcMain.handle('recorder:open-folder', async (_event, dirPath: string) => {
+  const target = dirPath ? path.resolve(dirPath) : path.join(downloadDir, 'Recordings');
+  addSharedRoot(target);
+  await fs.promises.mkdir(target, { recursive: true });
+  return await shell.openPath(target);
+});
+
+app.on('before-quit', () => {
+  void recorder.cleanupAll();
+});
+
 app.whenReady().then(() => {
   buildMenu();
+
+  // Enable system audio loopback capture via getDisplayMedia without native picker UI.
+  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen'] });
+      callback({ video: sources[0], audio: 'loopback' });
+    } catch {
+      callback({ audio: 'loopback' });
+    }
+  });
 
   protocol.handle('media', async (request) => {
     const filePath = decodeURIComponent(request.url.slice('media://'.length));

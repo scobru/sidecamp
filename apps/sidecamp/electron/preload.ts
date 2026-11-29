@@ -58,6 +58,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveRecording: (filename: string, data: Uint8Array) => ipcRenderer.invoke('recordings:save', filename, data),
   pickFolder: () => ipcRenderer.invoke('dialog:pick-folder'),
 
+  // Native Audio Recorder
+  recorderDefaultDir: () => ipcRenderer.invoke('recorder:default-dir'),
+  recorderPlatform: () => ipcRenderer.invoke('recorder:platform'),
+  recorderStartSession: (opts: any) => ipcRenderer.invoke('recorder:start-session', opts),
+  recorderBeginTrack: (sessionId: string, trackNumber: number) => ipcRenderer.invoke('recorder:begin-track', sessionId, trackNumber),
+  recorderSendChunk: (trackToken: string, chunk: Uint8Array) => ipcRenderer.send('recorder:chunk', trackToken, chunk),
+  recorderFinishTrack: (sessionId: string, trackToken: string, opts: any) => ipcRenderer.invoke('recorder:finish-track', sessionId, trackToken, opts),
+  recorderDiscardTrack: (trackToken: string) => ipcRenderer.invoke('recorder:discard-track', trackToken),
+  recorderStopSession: (sessionId: string) => ipcRenderer.invoke('recorder:stop-session', sessionId),
+  recorderRenameTrack: (filePath: string, newTitle: string, trackNumber: number, artist?: string, album?: string) => ipcRenderer.invoke('recorder:rename-track', filePath, newTitle, trackNumber, artist, album),
+  recorderDeleteTrack: (filePath: string) => ipcRenderer.invoke('recorder:delete-track', filePath),
+  recorderOpenFolder: (dirPath: string) => ipcRenderer.invoke('recorder:open-folder', dirPath),
+
 
   encryptString: (plain: string) => ipcRenderer.invoke('secure:encrypt', plain),
   decryptString: (stored: string) => ipcRenderer.invoke('secure:decrypt', stored),
