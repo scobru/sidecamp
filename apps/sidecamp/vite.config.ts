@@ -28,7 +28,6 @@ export default defineConfig({
                 'node-id3',
                 '@ffmpeg-installer/ffmpeg',
                 '@ffprobe-installer/ffprobe',
-                'zen',
               ],
             },
             rolldownOptions: {
@@ -48,7 +47,6 @@ export default defineConfig({
                 'node-id3',
                 '@ffmpeg-installer/ffmpeg',
                 '@ffprobe-installer/ffprobe',
-                'zen',
               ],
             },
           },

@@ -44,8 +44,7 @@
     "soundtouch-ts": "^1.1.1",
     "web-audio-beat-detector": "^8.2.37",
     "webtorrent": "^3.0.16",
-    "ws": "^8.21.0",
-    "zen": "github:scobru/zen"
+    "ws": "^8.21.0"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.0.0",
