@@ -87,8 +87,11 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
       if (al > peak) peak = al;
       if (ar > peak) peak = ar;
 
-      pcm[i * 2] = l < 0 ? Math.round(l * 0x8000) : Math.round(l * 0x7fff);
-      pcm[i * 2 + 1] = r < 0 ? Math.round(r * 0x8000) : Math.round(r * 0x7fff);
+      // TPDF dither (±1 LSB) masks float->16-bit quantization distortion on quiet passages/fades.
+      const dl = Math.round(l * 32767 + Math.random() - Math.random());
+      const dr = Math.round(r * 32767 + Math.random() - Math.random());
+      pcm[i * 2] = dl > 32767 ? 32767 : dl < -32768 ? -32768 : dl;
+      pcm[i * 2 + 1] = dr > 32767 ? 32767 : dr < -32768 ? -32768 : dr;
     }
 
     const rms = Math.sqrt(sumSq / (frames * 2));
@@ -419,7 +422,13 @@ export function useAudioRecorder() {
         throw new Error('System audio capture is not available in this environment.');
       }
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        audio: true,
+        // Raw loopback: no voice-call DSP (it pumps/gates music).
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: 2,
+        },
         video: true,
       });
       // Immediately release dummy screen video track so capture uses zero GPU/video CPU.
@@ -463,7 +472,13 @@ export function useAudioRecorder() {
 
   const setupAudioGraph = useCallback(
     async (stream: MediaStream): Promise<number> => {
-      const ctx = new AudioContext();
+      // Run the graph at the source's native rate (no browser resampling) and with
+      // large buffers ('playback') so UI load can't cause dropouts/clicks.
+      const nativeRate = stream.getAudioTracks()[0]?.getSettings().sampleRate;
+      const ctx = new AudioContext({
+        latencyHint: 'playback',
+        ...(nativeRate ? { sampleRate: nativeRate } : {}),
+      });
       audioCtxRef.current = ctx;
       if (ctx.state === 'suspended') {
         await ctx.resume();

@@ -367,6 +367,8 @@ export class RecorderService {
       'libmp3lame',
       '-b:a',
       `${session.bitrate}k`,
+      '-compression_level',
+      '0', // LAME -q 0: best psychoacoustic quality (default is 3)
       '-id3v2_version',
       '3',
       '-metadata',
