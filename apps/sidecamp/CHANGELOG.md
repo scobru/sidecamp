@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.35.0] - 2026-12-13
+
+### Added
+
+- **Standalone Mode ("On the Go" without a TuneCamp account or node).** Click **Continue without a node (Standalone)** on the initial connect screen to use Sidecamp immediately without registering or connecting to a TuneCamp instance. All local features (Unified Search across Soulseek, SoundCloud, Bandcamp, Archive.org, YouTube, and BitTorrent; Shared Files browser; built-in Audio Player; and Native Audio Recorder / Vinyl Mode) work out of the box, while the **Sharing** and **Upload** tabs display a quick **Connect Node** prompt.
+- **Public TuneCamp Network Discovery via Seed Node.** In Standalone Mode, the **Network** tab and **Unified Search** (`Network` / `All Platforms`) automatically discover and query public federated TuneCamp instances via the default public seed (`https://sudorecords.scobrudot.dev/api/community/sites` and `/api/catalog/full`), allowing anyone to browse, stream, and download free/public tracks from the TuneCamp network without an account.
+
+### Fixed
+
+- **`stream://` Protocol Header Cleanup.** Only attach the `Authorization: Bearer` header on `stream://` requests when a token is actually present, avoiding empty bearer headers when streaming public federated catalog tracks.
+
 ## [0.34.0] - 2026-11-29
 
 ### Added

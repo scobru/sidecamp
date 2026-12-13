@@ -6,13 +6,14 @@ type Mode = 'register' | 'login';
 
 interface ConnectScreenProps {
   onConnected: (server: string, token: string) => void;
+  onContinueStandalone?: () => void;
 }
 
 function normalizeServer(url: string): string {
   return url.trim().replace(/\/+$/, '');
 }
 
-export default function ConnectScreen({ onConnected }: ConnectScreenProps) {
+export default function ConnectScreen({ onConnected, onContinueStandalone }: ConnectScreenProps) {
   const [serverUrl, setServerUrl] = useState('');
   const [mode, setMode] = useState<Mode>('register');
   const [username, setUsername] = useState('');
@@ -144,6 +145,22 @@ export default function ConnectScreen({ onConnected }: ConnectScreenProps) {
             </div>
           )}
         </div>
+
+        {onContinueStandalone && (
+          <div style={{ marginTop: '0.85rem', borderTop: '1px solid var(--glass-border)', paddingTop: '0.85rem' }}>
+            <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', margin: '0 0 0.5rem 0' }}>
+              Don&apos;t have a TuneCamp account or node?
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={onContinueStandalone}
+              style={{ width: '100%', justifyContent: 'center' }}
+            >
+              Continue without a node (Standalone)
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

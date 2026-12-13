@@ -32,12 +32,13 @@ TuneCamp's core server is a legitimate streaming platform. Features like Soulsee
 - 📤 **Upload to TuneCamp** — Upload directly from the dedicated **Upload** tab, the **Shared Files** browser (single track or whole folder), or completed **Transfers**, with automatic server hash-matching to skip tracks already present on your TuneCamp instance.
 - 🎙️ **Native Audio Recorder (Vinyl Mode)** — Record native OS system audio loopback or Line-In / USB turntables directly to **MP3** or **WAV** with live VU metering and automatic silence-based track splitting.
 - 🖥️ **Desktop GUI** — A modern, responsive React-based interface running inside Electron, with 5 themes (dark/light/grey/nordic/nordic-dark) and a collapsible sidebar.
+- 🎒 **Standalone Mode ("On the Go")** — Use Sidecamp without a TuneCamp account or server: search and download from all P2P/web sources, record audio, manage local files, and browse/stream public federated TuneCamp catalogs via the default public seed node (`sudorecords.scobrudot.dev`).
 
 ## Prerequisites
 
 - **Node.js** 18+ and **npm**
 - **yt-dlp** — auto-downloaded on first rip (no manual install needed)
-- A running **TuneCamp** instance to connect to
+- A **TuneCamp** instance to connect to *(optional — Sidecamp also runs in **Standalone Mode** without an account or server)*
 
 ## Quick Start
 
@@ -91,7 +92,7 @@ npm run build:linux   # AppImage (.AppImage) + Debian (.deb)
 `.github/workflows/release.yml` builds Sidecamp on Windows, macOS, and Linux runners in parallel. Push a version tag to publish a GitHub Release with every installer attached:
 
 ```bash
-git tag v0.1.0 && git push origin v0.1.0
+git tag sidecamp-v0.35.0 && git push origin sidecamp-v0.35.0
 ```
 
 Or trigger the workflow manually (`workflow_dispatch`) to just build and upload the artifacts. CI builds are unsigned (no signing certificates configured).

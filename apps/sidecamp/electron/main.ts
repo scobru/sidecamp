@@ -629,7 +629,8 @@ app.whenReady().then(() => {
     const target = u.searchParams.get('url');
     const token = u.searchParams.get('token') || '';
     if (!target) return new Response('Bad Request', { status: 400 });
-    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
     const range = request.headers.get('range');
     if (range) headers['Range'] = range;
     // Remote federated streams occasionally drop the connection (transient

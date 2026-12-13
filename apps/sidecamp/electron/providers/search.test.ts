@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { searchBandcamp, searchPeerNetwork, searchSoundCloud } from './search';
+import { DEFAULT_PUBLIC_SEED_SERVER, searchBandcamp, searchPeerNetwork, searchSoundCloud } from './search';
 
 describe('searchBandcamp', () => {
     let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
@@ -304,5 +304,126 @@ describe('searchPeerNetwork — catalog results', () => {
         const results = await searchPeerNetwork('shared', 'https://tc.example.com', 'tok');
 
         expect(results[0]).toMatchObject({ source: 'peer', allowDownload: false });
+    });
+});
+
+describe('searchPeerNetwork — standalone mode (no server/token)', () => {
+    beforeEach(() => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it('queries the default public seed and includes both local and federated sites', async () => {
+        const fetchMock = vi.fn(async (url: string) => {
+            if (url === `${DEFAULT_PUBLIC_SEED_SERVER}/api/community/sites`) {
+                return {
+                    ok: true,
+                    json: async () => [
+                        {
+                            url: DEFAULT_PUBLIC_SEED_SERVER,
+                            name: 'Sudo Records',
+                            federation: 'local',
+                        },
+                        {
+                            url: 'https://tunecamp.subterralabel.com',
+                            name: 'SubTerra Label',
+                            federation: 'federated',
+                        },
+                    ],
+                };
+            }
+            if (url === `${DEFAULT_PUBLIC_SEED_SERVER}/api/catalog/full`) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        releases: [
+                            {
+                                title: 'Sudo Release',
+                                artist_name: 'Scobru',
+                                tracks: [{ id: 1, title: 'Amorevole Crollo' }],
+                            },
+                        ],
+                    }),
+                };
+            }
+            if (url === 'https://tunecamp.subterralabel.com/api/catalog/full') {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        releases: [
+                            {
+                                title: 'SubTerra Release',
+                                artist_name: 'Amorevole Band',
+                                tracks: [{ id: 2, title: 'Noise Track' }],
+                            },
+                        ],
+                    }),
+                };
+            }
+            return { ok: false, status: 404 };
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const results = await searchPeerNetwork('amorevole');
+
+        expect(fetchMock).toHaveBeenCalledWith(
+            `${DEFAULT_PUBLIC_SEED_SERVER}/api/community/sites`,
+            expect.any(Object),
+        );
+        expect(results).toHaveLength(2);
+        expect(results).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    source: 'instance',
+                    origin: DEFAULT_PUBLIC_SEED_SERVER,
+                    trackId: 1,
+                    title: 'Amorevole Crollo',
+                }),
+                expect.objectContaining({
+                    source: 'instance',
+                    origin: 'https://tunecamp.subterralabel.com',
+                    trackId: 2,
+                    title: 'Noise Track',
+                }),
+            ]),
+        );
+    });
+
+    it('falls back to querying the seed catalog directly if /api/community/sites fails', async () => {
+        const fetchMock = vi.fn(async (url: string) => {
+            if (url === `${DEFAULT_PUBLIC_SEED_SERVER}/api/community/sites`) {
+                return { ok: false, status: 500 };
+            }
+            if (url === `${DEFAULT_PUBLIC_SEED_SERVER}/api/catalog/full`) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        releases: [
+                            {
+                                title: 'Fallback Release',
+                                artist_name: 'Scobru',
+                                tracks: [{ id: 10, title: 'Fallback Track' }],
+                            },
+                        ],
+                    }),
+                };
+            }
+            return { ok: false, status: 404 };
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const results = await searchPeerNetwork('fallback');
+
+        expect(results).toHaveLength(1);
+        expect(results[0]).toMatchObject({
+            source: 'instance',
+            origin: DEFAULT_PUBLIC_SEED_SERVER,
+            trackId: 10,
+            title: 'Fallback Track',
+        });
     });
 });

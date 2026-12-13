@@ -1,4 +1,5 @@
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+export const DEFAULT_PUBLIC_SEED_SERVER = "https://sudorecords.scobrudot.dev";
 const SOUNDCLOUD_URL = "https://soundcloud.com";
 const SOUNDCLOUD_API_V2 = "https://api-v2.soundcloud.com";
 const CLIENT_ID_REGEX = /[{,]client_id:"(\w+)"/;
@@ -226,19 +227,30 @@ const FEDERATED_SEARCH_TIMEOUT_MS = 3000;
 const FEDERATED_SITE_LIMIT = 8;
 const FEDERATED_RESULTS_PER_SITE = 20;
 
-async function searchFederatedInstances(query: string, server: string): Promise<any[]> {
+async function searchFederatedInstances(query: string, server: string, includeLocal = false): Promise<any[]> {
     const q = query.toLowerCase();
     try {
         const cleanServer = server.replace(/\/$/, '');
-        const sitesRes = await fetch(`${cleanServer}/api/community/sites`, {
-            headers: { "User-Agent": USER_AGENT },
-            signal: AbortSignal.timeout(FEDERATED_SEARCH_TIMEOUT_MS)
-        });
-        if (!sitesRes.ok) return [];
-        const sites = await sitesRes.json() as any[];
-        const origins = (Array.isArray(sites) ? sites : [])
-            .filter(s => s?.url && s.federation !== 'local')
-            .slice(0, FEDERATED_SITE_LIMIT);
+        let origins: any[] = [];
+        try {
+            const sitesRes = await fetch(`${cleanServer}/api/community/sites`, {
+                headers: { "User-Agent": USER_AGENT },
+                signal: AbortSignal.timeout(FEDERATED_SEARCH_TIMEOUT_MS)
+            });
+            if (sitesRes.ok) {
+                const sites = await sitesRes.json() as any[];
+                origins = (Array.isArray(sites) ? sites : [])
+                    .filter(s => s?.url && (includeLocal || s.federation !== 'local'))
+                    .slice(0, FEDERATED_SITE_LIMIT);
+            } else if (!includeLocal) {
+                return [];
+            }
+        } catch (err) {
+            if (!includeLocal) throw err;
+        }
+        if (includeLocal && origins.length === 0) {
+            origins = [{ url: cleanServer, name: cleanServer }];
+        }
 
         const perSite = await Promise.allSettled(origins.map(async (site: any) => {
             const origin = String(site.url).replace(/\/$/, '');
@@ -293,13 +305,20 @@ async function searchFederatedInstances(query: string, server: string): Promise<
 }
 
 export async function searchPeerNetwork(query: string, server?: string, token?: string): Promise<any[]> {
-    if (!server || !token) return [];
+    const cleanServer = (server || '').trim().replace(/\/$/, '');
+    const cleanToken = (token || '').trim();
+    if (!cleanServer || !cleanToken) {
+        return await searchFederatedInstances(
+            query,
+            cleanServer || DEFAULT_PUBLIC_SEED_SERVER,
+            true
+        );
+    }
 
-    const federatedPromise = searchFederatedInstances(query, server);
+    const federatedPromise = searchFederatedInstances(query, cleanServer);
     const results: any[] = [];
 
     try {
-        const cleanServer = server.replace(/\/$/, '');
         const url = `${cleanServer}/api/search/global?q=${encodeURIComponent(query)}`;
         const res = await fetch(url, {
             headers: {

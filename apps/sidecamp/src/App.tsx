@@ -51,6 +51,7 @@ declare global {
 }
 
 const UPLOADABLE_AUDIO_RE = /\.(mp3|flac|wav|ogg|m4a|aac|opus)$/i;
+const DEFAULT_PUBLIC_SEED_SERVER = "https://sudorecords.scobrudot.dev";
 const isUploadableAudio = (name: string) => UPLOADABLE_AUDIO_RE.test(name);
 
 function joinBrowserPath(root: string, subpath: string, name: string): string {
@@ -91,8 +92,11 @@ function App() {
 	// that field is also live-edited in the Settings tab, and briefly going empty
 	// while editing (e.g. select-all before paste) must not bounce the user out.
 	const [hasConnected, setHasConnected] = useState(
-		() => !!localStorage.getItem("tc_token"),
+		() =>
+			!!localStorage.getItem("tc_token") ||
+			localStorage.getItem("tc_standalone") === "true",
 	);
+	const isStandalone = !server.trim() || !token.trim();
 	const [folder, setFolder] = useState("");
 	// Upload tab: queue of local files with editable metadata
 	type UploadItem = {
@@ -578,18 +582,42 @@ function App() {
 	}, [activeTab]);
 
 	const loadNetworkPeers = async () => {
-		if (!server || !token) {
-			alert(
-				"Please configure the Server URL and Token in the Configuration tab first.",
-			);
-			setActiveTab("settings");
-			return;
-		}
 		setIsLoadingPeers(true);
 		setNetworkPeers([]);
 		setSelectedPeer(null);
 		setPeerTracks([]);
 		try {
+			if (!server.trim() || !token.trim()) {
+				const seedServer = server.trim() || DEFAULT_PUBLIC_SEED_SERVER;
+				const sites = await window.electronAPI
+					.getCommunitySites(seedServer)
+					.catch((e: any) => {
+						console.error("Failed to load community sites:", e);
+						return [];
+					});
+				const federatedPeers: any[] = (Array.isArray(sites) ? sites : [])
+					.filter((s: any) => s?.url)
+					.map((s: any) => ({
+						id: `fed_${s.url}`,
+						username: s.name || s.url,
+						origin: s.url,
+						isCatalog: true,
+						trackCount: 0,
+					}));
+				if (federatedPeers.length === 0) {
+					federatedPeers.push({
+						id: `fed_${seedServer}`,
+						username: "Sudo Records",
+						origin: seedServer,
+						isCatalog: true,
+						trackCount: 0,
+					});
+				}
+				setNetworkPeers(federatedPeers);
+				selectPeer(federatedPeers[0]);
+				return;
+			}
+
 			const [res, sites] = await Promise.all([
 				window.electronAPI.getNetworkPeers(server, token),
 				window.electronAPI.getCommunitySites(server).catch((e: any) => {
@@ -1796,6 +1824,9 @@ function App() {
 	const handleSaveSettings = async () => {
 		localStorage.setItem("tc_server", server);
 		localStorage.setItem("tc_token", token);
+		if (server.trim() && token.trim()) {
+			localStorage.removeItem("tc_standalone");
+		}
 		localStorage.setItem("slsk_user", slskUser);
 		localStorage.setItem(
 			"slsk_pass",
@@ -1961,10 +1992,15 @@ function App() {
 		return (
 			<ConnectScreen
 				onConnected={(connectedServer, connectedToken) => {
+					localStorage.removeItem("tc_standalone");
 					setServer(connectedServer);
 					setToken(connectedToken);
 					localStorage.setItem("tc_server", connectedServer);
 					localStorage.setItem("tc_token", connectedToken);
+					setHasConnected(true);
+				}}
+				onContinueStandalone={() => {
+					localStorage.setItem("tc_standalone", "true");
 					setHasConnected(true);
 				}}
 			/>
@@ -2170,7 +2206,16 @@ function App() {
 									variant="primary"
 									size="sm"
 									onClick={handleStartPeer}
-									disabled={peerStatus === "online" || validFolders.length === 0}
+									disabled={
+										isStandalone ||
+										peerStatus === "online" ||
+										validFolders.length === 0
+									}
+									title={
+										isStandalone
+											? "Connect a TuneCamp node in Settings to share folders on the network"
+											: undefined
+									}
 								>
 									Start Sharing
 								</Button>
@@ -2959,17 +3004,32 @@ function App() {
 
 					{activeTab === "peer" && (
 						<div className="glass-card browser-pane">
-							{validFolders.length === 0 && (
+							{isStandalone ? (
 								<div className="inline-notice">
-									<span>No shared folders configured — peer sharing disabled.</span>
+									<span>
+										Standalone mode — local file browser is active. Connect a TuneCamp node to share folders with peers or upload tracks.
+									</span>
 									<Button
 										variant="ghost"
 										size="sm"
 										onClick={() => setActiveTab("settings")}
 									>
-										Configure in Settings
+										Connect Node
 									</Button>
 								</div>
+							) : (
+								validFolders.length === 0 && (
+									<div className="inline-notice">
+										<span>No shared folders configured — peer sharing disabled.</span>
+										<Button
+											variant="ghost"
+											size="sm"
+											onClick={() => setActiveTab("settings")}
+										>
+											Configure in Settings
+										</Button>
+									</div>
+								)
 							)}
 
 							{browserRoots.length === 0 ? (
@@ -3288,6 +3348,20 @@ function App() {
 
 					{activeTab === "upload" && (
 						<div className="upload-workspace">
+							{isStandalone && (
+								<div className="inline-notice">
+									<span>
+										Standalone mode — connect to a TuneCamp instance to upload tracks to a server catalog.
+									</span>
+									<Button
+										variant="ghost"
+										size="sm"
+										onClick={() => setActiveTab("settings")}
+									>
+										Connect Node
+									</Button>
+								</div>
+							)}
 							<div
 								onDragOver={(e) => e.preventDefault()}
 								onDrop={(e) => {
@@ -3462,21 +3536,38 @@ function App() {
 							{/* Card 1: TuneCamp Connection */}
 							<div className="glass-card">
 								<div className="settings-card-header">
-									<h3>TuneCamp Connection</h3>
+									<div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+										<h3>TuneCamp Connection</h3>
+										{isStandalone && (
+											<span className="track-card-badge track-card-badge-info">
+												Standalone
+											</span>
+										)}
+									</div>
 									<Button
 										variant="secondary"
 										size="sm"
 										onClick={() => {
 											localStorage.removeItem("tc_server");
 											localStorage.removeItem("tc_token");
+											localStorage.removeItem("tc_standalone");
 											setServer("");
 											setToken("");
 											setHasConnected(false);
 										}}
 									>
-										Disconnect / Switch Instance
+										{isStandalone ? "Connect / Log In" : "Disconnect / Switch Instance"}
 									</Button>
 								</div>
+								{isStandalone && (
+									<p style={{ margin: "0 0 0.7rem 0", fontSize: "0.75rem", color: "var(--text-muted)" }}>
+										Running in Standalone Mode (using{" "}
+										<span style={{ fontFamily: "var(--tc-font-family-mono)" }}>
+											sudorecords.scobrudot.dev
+										</span>{" "}
+										for public network discovery). Add your server URL and JWT token below or click Connect / Log In.
+									</p>
+								)}
 								<div className="settings-grid-2">
 									<div className="form-group">
 										<label>Server URL</label>
