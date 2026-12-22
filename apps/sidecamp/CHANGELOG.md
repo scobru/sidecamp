@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.36.0] - 2026-12-22
+
+Sidecamp no longer connects to TuneCamp. It searches, downloads and records music into local folders, and nothing else.
+
+### Removed
+
+- **TuneCamp connection.** The connect screen, server login and Standalone Mode are gone: the app opens straight on search. The server address and token saved by older versions are erased at startup.
+- **Peer sharing.** Sidecamp no longer shares your folders through a TuneCamp server. To share files peer to peer, use [Spore](https://github.com/scobru/spore).
+- **Network tab and TuneCamp search source.** Browsing and downloading from TuneCamp instances and their peers.
+- **Upload.** The Upload tab, the upload buttons in Files, Transfers and Record, and automatic upload after a download. Add files to TuneCamp from its own web interface.
+- **CLI:** `login`, `library`, `download-track`, `upload`, `share`, `peers`, `peer-tracks`, `download-peer-track`, `community`, `federated-catalog`, `download-federated-track`, and the `library` source. `search`, `get` and `downloads` stay. A login saved by an older version is erased from the CLI config.
+
+### Changed
+
+- The **Sharing** tab is now **Files**: it browses your downloads and the local folders listed in Settings. Folders you had shared stay in the list, but are only visible on your computer.
+
 ## [0.35.0] - 2026-12-13
 
 ### Added

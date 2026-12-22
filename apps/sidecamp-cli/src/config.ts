@@ -6,26 +6,15 @@ const CONFIG_DIR = path.join(os.homedir(), '.sidecamp-cli');
 const CONFIG_PATH = path.join(CONFIG_DIR, 'config.json');
 
 export interface CliConfig {
-    server?: string;
-    token?: string;
     downloadDir?: string;
 }
 
 export function loadConfig(): CliConfig {
     if (!fs.existsSync(CONFIG_PATH)) return {};
-    return fs.readJsonSync(CONFIG_PATH);
-}
-
-export function saveConfig(config: CliConfig): void {
-    fs.ensureDirSync(CONFIG_DIR);
-    fs.writeJsonSync(CONFIG_PATH, config, { spaces: 2 });
-}
-
-export function requireServerAuth(config: CliConfig): { server: string; token: string } {
-    if (!config.server || !config.token) {
-        throw new Error('Not logged in. Run: sidecamp login <server> <username> <password>');
-    }
-    return { server: config.server, token: config.token };
+    const { server, token, ...config } = fs.readJsonSync(CONFIG_PATH);
+    // Erase the TuneCamp login that versions before 0.2.0 saved here.
+    if (server || token) fs.writeJsonSync(CONFIG_PATH, config, { spaces: 2 });
+    return config;
 }
 
 export function downloadDir(config: CliConfig): string {

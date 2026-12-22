@@ -11,7 +11,6 @@ import {
   Scissors,
   Square,
   Trash2,
-  Upload,
 } from 'lucide-react';
 import { Button } from './Button';
 import type {
@@ -23,7 +22,6 @@ import type {
 interface AudioRecorderPanelProps {
   recorder: UseAudioRecorderReturn;
   onPlayTrack: (track: RecordedTrack) => void;
-  onQueueForUpload: (tracks: RecordedTrack[]) => void;
 }
 
 function formatMs(ms: number): string {
@@ -54,7 +52,6 @@ function dbToPercent(db: number): number {
 export function AudioRecorderPanel({
   recorder,
   onPlayTrack,
-  onQueueForUpload,
 }: AudioRecorderPanelProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
@@ -449,14 +446,6 @@ export function AudioRecorderPanel({
             {recorder.recordedTracks.length > 0 && (
               <>
                 <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => onQueueForUpload(recorder.recordedTracks)}
-                >
-                  <Upload size={12} />
-                  Queue All for Upload
-                </Button>
-                <Button
                   variant="secondary"
                   size="sm"
                   onClick={recorder.clearSessionTracks}
@@ -553,14 +542,6 @@ export function AudioRecorderPanel({
                       title="Rename track & update ID3 tag"
                     >
                       <Pencil size={12} />
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => onQueueForUpload([track])}
-                      title="Send to Upload tab"
-                    >
-                      <Upload size={12} />
                     </Button>
                     <Button
                       variant="danger"

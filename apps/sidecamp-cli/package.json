@@ -1,8 +1,8 @@
 {
   "name": "sidecamp-cli",
   "private": true,
-  "version": "0.1.0",
-  "description": "Headless CLI for TuneCamp — search, download, upload without Electron.",
+  "version": "0.2.0",
+  "description": "Search and download music from the command line, without Electron.",
   "type": "module",
   "bin": {
     "sidecamp": "./bin/sidecamp.js"

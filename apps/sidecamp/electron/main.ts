@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell, protocol, net, dialog, Menu, safeStorage, session, desktopCapturer } from 'electron'
+import { app, BrowserWindow, ipcMain, shell, protocol, dialog, Menu, safeStorage, session, desktopCapturer } from 'electron'
 import { join } from 'path'
 
 // Windows-only bug: Chromium's native window-occlusion tracking can leave a minimized
@@ -10,8 +10,7 @@ if (process.platform === 'win32') {
 protocol.registerSchemesAsPrivileged([
   // corsEnabled: false — renderer fetch() of media:// (waveform/BPM analysis) comes from an
   // http/file origin and would otherwise be blocked by CORS for custom schemes.
-  { scheme: 'media', privileges: { bypassCSP: true, stream: true, supportFetchAPI: true, corsEnabled: false } },
-  { scheme: 'stream', privileges: { bypassCSP: true, stream: true, supportFetchAPI: true, corsEnabled: false } }
+  { scheme: 'media', privileges: { bypassCSP: true, stream: true, supportFetchAPI: true, corsEnabled: false } }
 ]);
 
 process.env.DIST = join(import.meta.dirname, '../dist')
@@ -22,9 +21,7 @@ let win: BrowserWindow | null
 // Native menu mirrors the sidebar sections with Ctrl+1..9 accelerators.
 const NAV_SECTIONS: [string, string][] = [
   ['Search', 'download'],
-  ['Network', 'network'],
-  ['Sharing', 'peer'],
-  ['Upload', 'upload'],
+  ['Files', 'files'],
   ['Record', 'record'],
   ['Settings', 'settings'],
 ];
@@ -96,14 +93,11 @@ app.on('window-all-closed', () => {
   }
 })
 
-import { PeerDaemon, PeerConfig } from './peer/daemon';
 import { SoulseekService } from './providers/soulseek';
 import { TorrentService } from './providers/torrent';
 import { YtdlpService } from './providers/ytdlp';
-import { NetworkService } from './providers/network';
 import { RecorderService } from './providers/recorder';
-import { TuneCampUploader } from './uploader';
-import { searchSoundCloud, searchBandcamp, searchTorrents, searchPeerNetwork, searchArchiveOrg } from './providers/search';
+import { searchSoundCloud, searchBandcamp, searchTorrents, searchArchiveOrg } from './providers/search';
 import path from 'path';
 import fs from 'fs';
 import { Readable } from 'stream';
@@ -112,8 +106,6 @@ const AUDIO_MIME: Record<string, string> = {
   '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav',
   '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.webm': 'audio/webm',
 };
-
-let daemon: PeerDaemon | null = null;
 
 // Simple JSON config persisted in userData. Used for settings that the
 // main process needs at startup (e.g. torrent port) — values the renderer
@@ -130,17 +122,18 @@ const config = readConfig();
 
 // User can point the whole Sidecamp library (music + downloads) at a custom
 // folder via Settings; otherwise it defaults to the OS Music/Downloads dirs.
-// This is distinct from config.folders, the extra shared-with-peers roots.
+// This is distinct from config.folders, the extra folders shown in the Files tab.
 const libraryBase = config.libraryDir ? path.join(config.libraryDir, 'Sidecamp') : null;
 const musicDir = libraryBase ? path.join(libraryBase, 'Music') : path.join(app.getPath('music'), 'Sidecamp');
 const downloadDir = libraryBase ? path.join(libraryBase, 'Downloads') : path.join(app.getPath('downloads'), 'Sidecamp');
-// Extra shared-folder roots (resolved) the user configured. Kept in sync from
-// peer:start and downloads:list so the media:// protocol can serve their files.
+// Extra local folders (resolved) the user configured in Settings, so the Files
+// tab can list them and the media:// protocol can serve their files.
 let sharedRoots: string[] = [];
 const setSharedRoots = (roots: unknown) => {
   if (!Array.isArray(roots)) return;
   sharedRoots = roots.filter(r => typeof r === 'string' && r).map(r => path.resolve(r as string));
 };
+setSharedRoots(config.folders);
 const addSharedRoot = (root: string) => {
   const r = path.resolve(root);
   if (!sharedRoots.includes(r)) sharedRoots.push(r);
@@ -156,46 +149,13 @@ const isUnderAllowedRoot = (p: string) => {
 const slsk = new SoulseekService(musicDir, downloadDir);
 const torrent = new TorrentService(downloadDir, config.torrentPort);
 const ytdlp = new YtdlpService(downloadDir, path.join(app.getPath('userData'), 'bin'));
-const network = new NetworkService(downloadDir);
 const recorder = new RecorderService(path.join(downloadDir, 'Recordings'), path.join(app.getPath('userData'), 'bin'));
-const uploader = new TuneCampUploader({ server: '', token: '' }); // Configured later via IPC
 
 // Forward torrent and ytdlp events to renderer
 torrent.on('log', (msg) => win?.webContents.send('download:log', `[Torrent] ${msg}`));
 torrent.on('progress', (data) => win?.webContents.send('download:progress', data));
 ytdlp.on('log', (msg) => win?.webContents.send('download:log', `[YT-DLP] ${msg}`));
 ytdlp.on('progress', (data) => win?.webContents.send('download:progress', data));
-network.on('progress', (data) => win?.webContents.send('download:progress', data));
-
-async function resolveUploadMetadata(filePath: string, metadata?: any) {
-  if (!metadata?.fallbackFromFilename) return metadata;
-  const { fallbackFromFilename: _ignored, ...rest } = metadata;
-  try {
-    const mm = await import('music-metadata');
-    const parsed = await mm.parseFile(filePath, { skipCovers: true });
-    if (parsed?.common?.title?.trim()) delete rest.title;
-    if (parsed?.common?.artist?.trim()) delete rest.artist;
-  } catch {
-    // Keep filename-derived fallback metadata if embedded tags cannot be parsed.
-  }
-  return rest;
-}
-
-ipcMain.handle('upload:config', (event, server, token) => {
-  uploader.setConfig({ server, token });
-  return { success: true };
-});
-
-ipcMain.handle('upload:check-duplicates', async (_event, filePaths: string[], refresh = false) => {
-  if (!Array.isArray(filePaths)) return {};
-  const cleanPaths = filePaths.filter((p): p is string => typeof p === 'string' && p.length > 0);
-  return await uploader.checkFilesExist(cleanPaths, { refresh: Boolean(refresh) });
-});
-
-ipcMain.handle('upload:track', async (event, filePath, metadata) => {
-  const resolvedMeta = await resolveUploadMetadata(filePath, metadata);
-  return await uploader.uploadTrack(filePath, resolvedMeta);
-});
 
 ipcMain.handle('app:set-background-throttling', (_event, throttle: boolean) => {
   win?.webContents.setBackgroundThrottling(throttle);
@@ -210,15 +170,13 @@ ipcMain.handle('slsk:search', async (event, query) => {
   return await slsk.search(query);
 });
 
-ipcMain.handle('search:web', async (event, query, source, server, token) => {
+ipcMain.handle('search:web', async (event, query, source) => {
   if (source === 'soundcloud') {
     return await searchSoundCloud(query);
   } else if (source === 'bandcamp') {
     return await searchBandcamp(query);
   } else if (source === 'torrent') {
     return await searchTorrents(query);
-  } else if (source === 'network') {
-    return await searchPeerNetwork(query, server, token);
   } else if (source === 'archive') {
     return await searchArchiveOrg(query);
   } else if (source === 'youtube') {
@@ -279,9 +237,6 @@ ipcMain.handle('torrent:download', async (event, magnetUri, downloadId) => {
 
 ipcMain.handle('torrent:remove', async (event, infoHash, deleteFiles = false) => {
   await torrent.remove(infoHash, deleteFiles);
-  if (daemon) {
-    daemon.refreshAndSendManifest();
-  }
   return true;
 });
 
@@ -291,34 +246,13 @@ ipcMain.handle('config:set', (_event, key: string, value: any) => {
   const cfg = readConfig();
   cfg[key] = value;
   writeConfig(cfg);
+  if (key === 'folders') setSharedRoots(value);
   return true;
 });
 
 // --- Yt-dlp IPC ---
 ipcMain.handle('ytdlp:download', async (event, url, downloadId) => {
   return await ytdlp.download(url, downloadId);
-});
-
-// --- Peer Daemon IPC ---
-ipcMain.handle('peer:start', async (event, config: PeerConfig) => {
-  if (daemon) daemon.stop();
-  setSharedRoots(config.folders);
-  daemon = new PeerDaemon(config, (filePath) => torrent.getMagnetUriForFile(filePath));
-  
-  daemon.on('log', (msg) => win?.webContents.send('peer:log', msg));
-  daemon.on('status', (status) => win?.webContents.send('peer:status', status));
-  daemon.on('progress', (current, total) => win?.webContents.send('peer:progress', { current, total }));
-
-  await daemon.start();
-  return true;
-});
-
-ipcMain.handle('peer:stop', () => {
-  if (daemon) {
-    daemon.stop();
-    daemon = null;
-  }
-  return true;
 });
 
 // --- Shared-folder file browser IPC ---
@@ -455,44 +389,6 @@ ipcMain.handle('fs:move', async (event, srcRoot: string, srcSub: string, name: s
   }
 });
 
-// --- Onboarding ---
-ipcMain.handle('auth:connect', async (event, server, mode, username, password) => {
-  return await network.authConnect(server, mode, username, password);
-});
-
-// --- Network Explorer IPC ---
-ipcMain.handle('network:peers', async (event, server, token) => {
-  return await network.getPeers(server, token);
-});
-
-ipcMain.handle('network:tracks', async (event, server, token, sessionId, origin) => {
-  return await network.getPeerTracks(server, token, sessionId, origin);
-});
-
-ipcMain.handle('network:download', async (event, server, token, sessionId, trackId, artist, title, origin, downloadId) => {
-  return await network.downloadPeerTrack(server, token, sessionId, trackId, artist, title, origin, downloadId);
-});
-
-ipcMain.handle('network:catalog-tracks', async (event, server, token) => {
-  return await network.getCatalogTracks(server, token);
-});
-
-ipcMain.handle('network:catalog-download', async (event, server, token, trackId, artist, title, downloadId) => {
-  return await network.downloadCatalogTrack(server, token, trackId, artist, title, downloadId);
-});
-
-ipcMain.handle('network:community-sites', async (event, server) => {
-  return await network.getCommunitySites(server);
-});
-
-ipcMain.handle('network:federated-catalog', async (event, origin) => {
-  return await network.getFederatedCatalog(origin);
-});
-
-ipcMain.handle('network:federated-catalog-download', async (event, origin, trackId, artist, title, downloadId) => {
-  return await network.downloadFederatedCatalogTrack(origin, trackId, artist, title, downloadId);
-});
-
 // --- Native Audio Recorder IPC ---
 ipcMain.handle('recorder:default-dir', () => path.join(downloadDir, 'Recordings'));
 ipcMain.handle('recorder:platform', () => process.platform);
@@ -619,39 +515,6 @@ app.whenReady().then(() => {
       status: 200,
       headers: { 'Content-Type': mime, 'Content-Length': String(total), 'Accept-Ranges': 'bytes' },
     });
-  });
-
-  // Proxy remote audio streams from the TuneCamp server so the renderer can play
-  // network tracks without exposing the token to the page origin or tripping CSP.
-  // URL: stream://audio?url=<encoded server stream URL>&token=<encoded token>
-  protocol.handle('stream', async (request) => {
-    const u = new URL(request.url);
-    const target = u.searchParams.get('url');
-    const token = u.searchParams.get('token') || '';
-    if (!target) return new Response('Bad Request', { status: 400 });
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    const range = request.headers.get('range');
-    if (range) headers['Range'] = range;
-    // Remote federated streams occasionally drop the connection (transient
-    // network blip) — one retry after a short delay covers most of those
-    // instead of surfacing net::ERR_FAILED / NotSupportedError to the player.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        const res = await net.fetch(target, { headers });
-        // A transient server hiccup (5xx) or not-yet-refreshed token (401) forwarded
-        // as-is would hand <audio> a non-audio body, surfacing as NotSupportedError
-        // instead of the real cause — retry once before giving up.
-        if (!res.ok && attempt === 0) {
-          await new Promise(r => setTimeout(r, 400));
-          continue;
-        }
-        return res;
-      } catch (err: any) {
-        if (attempt > 0) return new Response('Stream error: ' + err.message, { status: 502 });
-        await new Promise(r => setTimeout(r, 400));
-      }
-    }
   });
 
   createWindow();

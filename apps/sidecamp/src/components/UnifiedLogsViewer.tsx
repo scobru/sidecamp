@@ -2,19 +2,17 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { Copy, Check, Trash2, Search, Terminal, ArrowDown } from "lucide-react";
 import { Button } from "./Button";
 
-export type LogCategory = "all" | "library" | "downloads" | "peer";
+export type LogCategory = "all" | "library" | "downloads";
 
 export interface UnifiedLogsViewerProps {
 	libraryLogs: string[];
 	dlLogs: string[];
-	peerLogs: string[];
 	onClearCategory: (category: LogCategory) => void;
 }
 
 export function UnifiedLogsViewer({
 	libraryLogs,
 	dlLogs,
-	peerLogs,
 	onClearCategory,
 }: UnifiedLogsViewerProps) {
 	const [activeCategory, setActiveCategory] = useState<LogCategory>("all");
@@ -28,12 +26,6 @@ export function UnifiedLogsViewer({
 		return dlLogs.filter((l) => !l.includes("[Library]"));
 	}, [dlLogs]);
 
-	// All combined logs
-	const allLogs = useMemo(() => {
-		// Interleave / concatenate: dlLogs already contains library logs, so dlLogs + peerLogs covers all
-		return [...dlLogs, ...peerLogs];
-	}, [dlLogs, peerLogs]);
-
 	// Filter by selected category
 	const categoryFiltered = useMemo(() => {
 		switch (activeCategory) {
@@ -41,13 +33,12 @@ export function UnifiedLogsViewer({
 				return libraryLogs;
 			case "downloads":
 				return pureDlLogs;
-			case "peer":
-				return peerLogs;
 			case "all":
 			default:
-				return allLogs;
+				// dlLogs already contains the library logs
+				return dlLogs;
 		}
-	}, [activeCategory, libraryLogs, pureDlLogs, peerLogs, allLogs]);
+	}, [activeCategory, libraryLogs, pureDlLogs, dlLogs]);
 
 	// Filter by search query
 	const displayedLogs = useMemo(() => {
@@ -78,7 +69,6 @@ export function UnifiedLogsViewer({
 		let tagClass = "log-tag-default";
 		if (log.includes("[Library]")) tagClass = "log-tag-library";
 		else if (log.includes("[Soulseek]") || log.includes("[Torrent]") || log.includes("[Download]")) tagClass = "log-tag-download";
-		else if (log.includes("[Peer]") || log.includes("[Zen]") || log.includes("[DHT]")) tagClass = "log-tag-peer";
 		else if (log.toLowerCase().includes("error") || log.toLowerCase().includes("fail")) tagClass = "log-tag-error";
 
 		return (
@@ -135,7 +125,7 @@ export function UnifiedLogsViewer({
 						className={`unified-tab-btn ${activeCategory === "all" ? "active" : ""}`}
 						onClick={() => setActiveCategory("all")}
 					>
-						All ({allLogs.length})
+						All ({dlLogs.length})
 					</button>
 					<button
 						type="button"
@@ -150,13 +140,6 @@ export function UnifiedLogsViewer({
 						onClick={() => setActiveCategory("downloads")}
 					>
 						Downloads ({pureDlLogs.length})
-					</button>
-					<button
-						type="button"
-						className={`unified-tab-btn ${activeCategory === "peer" ? "active" : ""}`}
-						onClick={() => setActiveCategory("peer")}
-					>
-						Peer Node ({peerLogs.length})
 					</button>
 				</div>
 
