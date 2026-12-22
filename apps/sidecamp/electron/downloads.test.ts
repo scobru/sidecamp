@@ -4,6 +4,7 @@ import fs from "fs";
 
 // Define a variable to store the captured handlers
 let listHandler: (event: any, root: string, subpath: string) => Promise<any>;
+let configSetHandler: (event: any, key: string, value: unknown) => any;
 
 const mockShell = {};
 
@@ -12,6 +13,7 @@ const mockIpcMain = {
 		if (event === "fs:list") {
 			listHandler = handler;
 		}
+		if (event === "config:set") configSetHandler = handler;
 	}),
 	on: vi.fn(),
 };
@@ -90,5 +92,17 @@ describe("Downloads IPC Handlers", () => {
 		const maliciousPath = "/etc/passwd";
 		const result = await listHandler({}, maliciousPath, "");
 		expect(result.error).toContain("Access denied");
+	});
+
+	it("should list the extra folders saved in Settings, until they are removed", async () => {
+		vi.spyOn(fs, "writeFileSync").mockReturnValue(undefined);
+		const extra = path.resolve("/test/extra");
+		expect((await listHandler({}, extra, "")).error).toContain("Access denied");
+
+		await configSetHandler({}, "folders", [extra]);
+		expect((await listHandler({}, extra, "")).error).toBeUndefined();
+
+		await configSetHandler({}, "folders", []);
+		expect((await listHandler({}, extra, "")).error).toContain("Access denied");
 	});
 });

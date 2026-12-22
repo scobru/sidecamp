@@ -41,13 +41,11 @@
   display: none;
 }
 
-.sidebar.collapsed .status-indicator,
 .sidebar.collapsed .theme-selector-btn {
   justify-content: center;
   padding: 6px;
 }
 
-.sidebar.collapsed .status-indicator span:not(.status-dot),
 .sidebar.collapsed .theme-selector-btn .theme-label {
   display: none;
 }
@@ -200,49 +198,6 @@
 }
 
 /* Connection Status Indicator */
-.status-indicator {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
-  background: transparent;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--tc-radius-sm);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-  color: var(--text-muted);
-  cursor: pointer;
-  width: 100%;
-  transition: background var(--tc-transition-fast), color var(--tc-transition-fast), border-color var(--tc-transition-fast);
-  white-space: nowrap;
-}
-
-.status-indicator:hover {
-  background: var(--row-hover-bg);
-  color: var(--text-main);
-  border-color: var(--tc-color-border-hover);
-}
-
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #64748b;
-  flex-shrink: 0;
-  transition: background var(--tc-transition-fast), box-shadow var(--tc-transition-fast);
-}
-
-.status-dot.online {
-  background: var(--success);
-  box-shadow: 0 0 8px var(--success);
-}
-
-.status-dot.connecting {
-  background: var(--warning);
-  box-shadow: 0 0 8px var(--warning);
-  animation: pulse 1.5s infinite;
-}
 
 @keyframes pulse {
   0% { opacity: 0.5; transform: scale(0.95); }

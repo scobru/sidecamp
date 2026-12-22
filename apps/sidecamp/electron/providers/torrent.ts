@@ -19,7 +19,6 @@ export class TorrentService extends EventEmitter {
     private client: WebTorrent.Instance | null = null;
     private downloadDir: string;
     private port: number;
-    private seededFiles: Map<string, string> = new Map(); // filePath -> magnetURI
     /**
      * In-flight downloads, keyed by downloadId *and* by infoHash once known —
      * both entries point at the same object, so `remove()` can be called with
@@ -45,10 +44,6 @@ export class TorrentService extends EventEmitter {
         return this.client;
     }
 
-    public getMagnetUriForFile(filePath: string): string | undefined {
-        return this.seededFiles.get(filePath);
-    }
-
     public async seed(input: string | string[], torrentName?: string): Promise<string> {
         return new Promise(async (resolve, reject) => {
             let client;
@@ -64,14 +59,6 @@ export class TorrentService extends EventEmitter {
             client.seed(input, { name }, (torrent: any) => {
                 this.emit('log', `Seeding attivo: ${torrent.name}`);
                 
-                if (Array.isArray(input)) {
-                    for (const filePath of input) {
-                        this.seededFiles.set(filePath, torrent.magnetURI);
-                    }
-                } else {
-                    this.seededFiles.set(input, torrent.magnetURI);
-                }
-
                 let lastEmit = 0;
                 const emitProgress = (force = false) => {
                     const now = Date.now();
@@ -194,11 +181,6 @@ export class TorrentService extends EventEmitter {
                     this.emit('log', deleteFiles
                         ? `Download annullato ed eliminato: ${torrent.name}`
                         : `Rimozione torrent e stop seeding per: ${torrent.name}`);
-                    for (const [file, magnet] of this.seededFiles.entries()) {
-                        if (magnet === torrent.magnetURI) {
-                            this.seededFiles.delete(file);
-                        }
-                    }
                     await this.client.remove(torrent.infoHash, { destroyStore: deleteFiles });
                 }
             } catch (err: any) {
@@ -214,7 +196,6 @@ export class TorrentService extends EventEmitter {
         if (this.client) {
             this.client.destroy();
             this.client = null;
-            this.seededFiles.clear();
         }
         // Settle anything still in flight; destroy() fires no per-torrent events.
         for (const entry of new Set(this.pending.values())) entry.cancel();

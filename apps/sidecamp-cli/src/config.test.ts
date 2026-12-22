@@ -10,7 +10,7 @@ vi.mock('os', () => ({
     }
 }));
 
-import { loadConfig, saveConfig, requireServerAuth, downloadDir } from './config';
+import { loadConfig, downloadDir } from './config';
 
 describe('config', () => {
     const mockHomedir = '/mock/home';
@@ -30,42 +30,20 @@ describe('config', () => {
             expect(fs.readJsonSync).not.toHaveBeenCalled();
         });
 
-        it('should return config object if config file exists', () => {
-            const mockConfig = { server: 'http://localhost:3000', token: 'test-token' };
+        it('returns the saved config without rewriting it', () => {
             vi.mocked(fs.existsSync).mockReturnValue(true);
-            vi.mocked(fs.readJsonSync).mockReturnValue(mockConfig);
+            vi.mocked(fs.readJsonSync).mockReturnValue({ downloadDir: '/music' });
 
-            const config = loadConfig();
-
-            expect(config).toEqual(mockConfig);
-            expect(fs.existsSync).toHaveBeenCalledWith(mockConfigPath);
-            expect(fs.readJsonSync).toHaveBeenCalledWith(mockConfigPath);
-        });
-    });
-
-    describe('saveConfig', () => {
-        it('should ensure config directory exists and write config', () => {
-            const mockConfig = { server: 'http://localhost:3000', token: 'test-token' };
-
-            saveConfig(mockConfig);
-
-            expect(fs.ensureDirSync).toHaveBeenCalledWith(mockConfigDir);
-            expect(fs.writeJsonSync).toHaveBeenCalledWith(mockConfigPath, mockConfig, { spaces: 2 });
-        });
-    });
-
-    describe('requireServerAuth', () => {
-        it('should throw error if server is missing', () => {
-            expect(() => requireServerAuth({ token: 'test' })).toThrow(/Not logged in/);
+            expect(loadConfig()).toEqual({ downloadDir: '/music' });
+            expect(fs.writeJsonSync).not.toHaveBeenCalled();
         });
 
-        it('should throw error if token is missing', () => {
-            expect(() => requireServerAuth({ server: 'http://localhost' })).toThrow(/Not logged in/);
-        });
+        it('erases a TuneCamp login left by an older version', () => {
+            vi.mocked(fs.existsSync).mockReturnValue(true);
+            vi.mocked(fs.readJsonSync).mockReturnValue({ server: 'http://localhost', token: 'secret', downloadDir: '/music' });
 
-        it('should return server and token if both exist', () => {
-            const result = requireServerAuth({ server: 'http://localhost', token: 'test' });
-            expect(result).toEqual({ server: 'http://localhost', token: 'test' });
+            expect(loadConfig()).toEqual({ downloadDir: '/music' });
+            expect(fs.writeJsonSync).toHaveBeenCalledWith(mockConfigPath, { downloadDir: '/music' }, { spaces: 2 });
         });
     });
 
